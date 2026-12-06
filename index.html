@@ -61,7 +61,7 @@
   <!-- Picks-left reminder: top of the Bowls page on wide screens, pinned above the tab bar on phones. -->
   <div id="owe"></div>
   <main id="view" class="wrap"></main>
-  <footer class="site-foot wrap">Schedules, scores and team logos from ESPN. Bowl logos from Wikipedia.</footer>
+  <footer class="site-foot wrap"><button class="link" data-action="open-rules">How it works</button><br>Schedules, scores and team logos from ESPN. Bowl logos from Wikipedia.</footer>
 
   <dialog id="auth-dialog" class="sheet">
     <form id="auth-form" data-mode="join" novalidate>
@@ -110,6 +110,9 @@
   </dialog>
 
   <dialog id="player-dialog" class="sheet wide"></dialog>
+
+  <!-- Splash: the pool and its rules. Opens on a first visit each season; "How it works" reopens it. -->
+  <dialog id="rules-dialog" class="sheet wide"></dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

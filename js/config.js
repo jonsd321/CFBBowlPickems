@@ -24,6 +24,10 @@ export const CONFIG = {
     note: 'CFBBowl2026',
   },
 
+  // Optional line about prize money for the "How it works" splash, e.g. '1st: 70%, 2nd: 30%'.
+  // Leave empty to leave payouts off the splash.
+  payouts: '1st takes the rest of the pot, 2nd gets $60, and 3rd gets their $20 back. The pot is $20 for every player who buys in.',
+
   // Paste your Firebase web app config here (Firebase console > Project settings > Your apps).
   // Leave apiKey empty to run in demo mode, where picks are saved only in this browser.
   firebase: {

@@ -893,6 +893,49 @@ function venmoCard() {
     <div><b>Pay your $${esc(String(v.amount))} buy-in</b><small>Venmo @${esc(user)} · note: ${esc(v.note)}</small></div><span>›</span></a>`;
 }
 
+// Splash with the pool's rules. Opens once per season per browser; "How it works" reopens it.
+const RULES_KEY = 'bowlpool-rules-seen';
+
+function renderRules() {
+  const v = CONFIG.venmo;
+  const user = v?.username?.replace(/^@/, '');
+  const rules = [
+    ['Pick every bowl', 'Choose the winner of each bowl game, College Football Playoff and national championship included.'],
+    ['1 point per win', 'Every correct pick is worth 1 point, and every game counts the same. Most points at the end wins.'],
+    ['Picks lock at kickoff', "Change a pick as often as you like until that game kicks off. A game you don't pick scores nothing."],
+    ['Picks stay secret', "Nobody can see anyone else's pick on a game until it kicks off."],
+    ['Tiebreaker', "Guess the national championship's total points (bottom of the Bowls page). Closest guess wins a tie on points; no guess loses it. Locks at the title game's kickoff."],
+  ];
+  if (user) rules.push(['Buy-in', `$${v.amount} on Venmo to @${user}, note “${v.note}”. There's a button on the Me tab.`]);
+  if (CONFIG.payouts) {
+    // Live estimate: assumes everyone who has joined pays the buy-in. 2nd + 3rd take $80 off the top.
+    const n = state.players.length, pot = n * (Number(v?.amount) || 0);
+    const est = user && pot > 80 ? ` With ${n} players so far, that's a $${pot} pot and $${pot - 80} to 1st.` : '';
+    rules.push(['Payouts', CONFIG.payouts + est]);
+  }
+
+  $('#rules-dialog').innerHTML = `
+    <div class="sheet-head"><div><h2>How it works</h2><p class="muted">${esc(CONFIG.leagueName)} · ${esc(SEASON)}-${esc(String(SEASON + 1).slice(2))} bowls</p></div></div>
+    <ol class="rules">${rules.map(([t, d]) => `<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol>
+    <div class="row end">
+      ${state.user ? '' : `<button class="btn ghost" data-action="close-dialog"><span>Look around</span></button>`}
+      <button class="btn primary" data-action="${state.user ? 'close-dialog' : 'rules-join'}"><span>${state.user ? 'Got it' : 'Join the pool'}</span></button>
+    </div>`;
+}
+
+function openRules() {
+  renderRules();
+  const dlg = $('#rules-dialog');
+  if (!dlg.open) dlg.showModal();
+  try { localStorage.setItem(RULES_KEY, String(SEASON)); } catch { /* storage blocked */ }
+}
+
+function maybeShowRules() {
+  let seen = null;
+  try { seen = localStorage.getItem(RULES_KEY); } catch { /* storage blocked */ }
+  if (seen !== String(SEASON)) openRules();
+}
+
 const NOTIFICATION_TYPES = [
   ['reminders', 'Pick reminders', "About an hour before kickoff, if you haven't picked that game yet."],
   ['results', 'Game results', 'When each game goes final, with whether your pick was right.'],
@@ -1220,6 +1263,10 @@ async function handleClick(e) {
       return;
     }
     case 'open-auth': return openAuth('join');
+    case 'open-rules': return openRules();
+    case 'rules-join':
+      $('#rules-dialog').close();
+      return openAuth('join');
     case 'google': return googleSignIn();
     case 'me':
       location.hash = 'me';
@@ -1365,6 +1412,7 @@ async function main() {
     state.user = user;
     state.pending.clear();
     if (!user && $('#name-dialog').open) $('#name-dialog').close();
+    if ($('#rules-dialog').open) renderRules();
     render();
     syncGames();
     checkNeedsName();
@@ -1372,6 +1420,7 @@ async function main() {
   store.subscribe(SEASON, data => {
     Object.assign(state, data, { dbReady: data.ready, dbError: null });
     render();
+    if ($('#rules-dialog').open) renderRules();
     syncGames();
     checkNeedsName();
   }, err => {
@@ -1382,6 +1431,7 @@ async function main() {
   });
 
   render();
+  maybeShowRules();
   await loadEspn();
 
   const refreshMs = Math.max(15, CONFIG.refreshSeconds) * 1000;
