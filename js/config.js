@@ -4,7 +4,7 @@ export const CONFIG = {
 
   // ESPN's "season" for the bowls: 2026 = the 2026-27 bowl season (Dec 2026 - Jan 2027).
   // Override in the browser with ?season=2025 to preview a finished season.
-  season: 2025,
+  season: 2026,
 
   // ESPN group filter. 80 = FBS. Set to null to include every postseason game ESPN lists.
   espnGroup: 80,
