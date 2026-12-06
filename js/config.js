@@ -16,6 +16,14 @@ export const CONFIG = {
   // e.g. { 'Brand New Bowl': 'img/bowls/brand-new-bowl.png' }
   bowlLogos: {},
 
+  // Buy-in button on the Me tab. Opens Venmo with the amount and note filled in.
+  // Leave username empty to hide the button.
+  venmo: {
+    username: 'Jon_D',
+    amount: 20,
+    note: 'CFBBowl2026',
+  },
+
   // Paste your Firebase web app config here (Firebase console > Project settings > Your apps).
   // Leave apiKey empty to run in demo mode, where picks are saved only in this browser.
   firebase: {

@@ -877,10 +877,20 @@ function renderMe() {
         </div>` : ''}
       ${tbStatus() === 'open' && tbFor(state.user.uid) == null ? `<button class="teaser" data-action="go-tiebreaker"><div><b>Tiebreaker not entered</b><small>Guess the national championship's total points</small></div><span>›</span></button>` : ''}
       ${todo ? `<button class="teaser" data-action="filter" data-filter="todo"><div><b>${plural(todo, 'game')} need a pick</b><small>Tap to see them on the Bowls page</small></div><span>›</span></button>` : ''}
+      ${venmoCard()}
       ${renderNotifications()}
       <h2 class="label">Your picks<span>${picked} of ${pickable.length}</span></h2>
       ${state.espnLoaded ? `<ul class="pd-list">${pickItems(state.events, mine, true)}</ul>` : `<div class="empty"><div class="spinner"></div>Loading games...</div>`}
     </section>`;
+}
+
+function venmoCard() {
+  const v = CONFIG.venmo;
+  const user = v?.username?.replace(/^@/, '');
+  if (!user) return '';
+  const q = new URLSearchParams({ txn: 'pay', recipients: user, amount: String(v.amount), note: v.note });
+  return `<a class="teaser venmo" href="https://venmo.com/?${q}" target="_blank" rel="noopener">
+    <div><b>Pay your $${esc(String(v.amount))} buy-in</b><small>Venmo @${esc(user)} · note: ${esc(v.note)}</small></div><span>›</span></a>`;
 }
 
 const NOTIFICATION_TYPES = [

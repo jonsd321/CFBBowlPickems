@@ -265,6 +265,9 @@ button.band:active { filter: brightness(1.2); }
 }
 .teaser { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; background: var(--panel2); border-radius: var(--r); box-shadow: inset 4px 0 0 var(--hot); text-align: left; }
 .teaser:hover { background: #222a48; }
+a.teaser { color: inherit; text-decoration: none; }
+.teaser.venmo { box-shadow: inset 4px 0 0 #3d95ce; }
+.teaser.venmo > span { color: #3d95ce; }
 .teaser div { flex: 1; display: grid; gap: 3px; }
 .teaser b { font: italic 800 19px/1 var(--cond); text-transform: uppercase; }
 .teaser small { color: var(--dim); font-size: 14px; }
