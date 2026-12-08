@@ -251,6 +251,8 @@ button.band:active { filter: brightness(1.2); }
 .srow.me .rk { background: var(--night); color: var(--hot); }
 .srow.me .dimc { color: rgba(9, 12, 22, 0.7); }
 .srow.out { color: var(--dim); }
+.srow.unpaid { opacity: 0.4; filter: grayscale(1); }
+.srow.unpaid:hover { opacity: 0.6; }
 .you { flex: none; padding: 3px 6px; background: var(--night); color: var(--hot); font: italic 800 12px/1 var(--cond); letter-spacing: 0.06em; }
 .status { flex: none; padding: 3px 7px; font: italic 800 12px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; background: var(--panel2); color: var(--dim); }
 .status.champ { background: var(--hot); color: var(--night); }
@@ -268,6 +270,14 @@ button.band:active { filter: brightness(1.2); }
 a.teaser { color: inherit; text-decoration: none; }
 .teaser.venmo { box-shadow: inset 4px 0 0 #3d95ce; }
 .teaser.venmo > span { color: #3d95ce; }
+.teaser.venmo.paid:hover { background: var(--panel2); }
+.paid-check { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px; cursor: pointer; font: 700 14px var(--cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.paid-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--hot); cursor: pointer; }
+.paid-check:has(input:checked) { color: var(--hot); }
+.paid-check:has(input:disabled) { opacity: 0.5; cursor: default; }
+#pay-dialog p { margin: 0 0 12px; line-height: 1.45; }
+#pay-dialog .row { margin-top: 18px; }
+a.btn { text-decoration: none; }
 .teaser div { flex: 1; display: grid; gap: 3px; }
 .teaser b { font: italic 800 19px/1 var(--cond); text-transform: uppercase; }
 .teaser small { color: var(--dim); font-size: 14px; }

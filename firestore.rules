@@ -65,6 +65,18 @@ service cloud.firestore {
         && beforeKickoff(resource.data.eventId);
     }
 
+    // Buy-ins the commissioner has checked off, one doc per paid player per season
+    // ("{uid}_{season}"). Everyone can see who has paid; only the commissioner can change it.
+    match /payments/{payId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'season', 'updated'])
+        && request.resource.data.uid is string
+        && request.resource.data.season is int
+        && payId == request.resource.data.uid + '_' + string(request.resource.data.season);
+      allow delete: if isAdmin();
+    }
+
     // Tiebreaker: each player's guess at the national championship's total points, one doc per
     // player per season ("{uid}_{season}"). Locks at the title game's kickoff, like a pick.
     match /tiebreakers/{tbId} {

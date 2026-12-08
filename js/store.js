@@ -11,6 +11,7 @@
 //   setPick(uid, eventId, teamId|null, season)
 //   setTiebreaker(uid, season, eventId, points|null)   national championship total-points guess
 //   claimAdmin(uid), syncGames(season, games), removePlayer(uid)
+//   setPaid(uid, season, paid)          commissioner marks a player's buy-in paid or unpaid
 
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 
@@ -166,13 +167,17 @@ class FirebaseStore {
 
   subscribe(season, cb, onError) {
     const { collection, query, where, onSnapshot, doc } = this.f;
-    const s = { players: [], picks: [], tiebreakers: [], games: {}, adminUid: null };
+    const s = { players: [], picks: [], tiebreakers: [], games: {}, adminUid: null, payments: [], paymentsBlocked: false };
     const loaded = new Set();
-    const listen = (key, ref, apply) => onSnapshot(ref, snap => {
-      apply(snap);
+    const emit = key => {
       loaded.add(key);
-      cb({ ...s, ready: loaded.size === 5 });
-    }, err => onError?.(friendly(err)));
+      cb({ ...s, ready: loaded.size === 6 });
+    };
+    // handled(err) returns true when a listener's error shouldn't stop the site.
+    const listen = (key, ref, apply, handled) => onSnapshot(ref, snap => {
+      apply(snap);
+      emit(key);
+    }, err => (handled?.(err) ? emit(key) : onError?.(friendly(err))));
 
     const unsubs = [
       listen('players', collection(this.db, 'players'), snap => {
@@ -191,6 +196,16 @@ class FirebaseStore {
       }),
       listen('meta', doc(this.db, 'meta', 'league'), snap => {
         s.adminUid = snap.exists() ? snap.data().adminUid : null;
+      }),
+      // Buy-ins the commissioner has checked off: one doc per paid player per season.
+      // Until the payments rules are published this is refused; the site runs without it.
+      listen('payments', query(collection(this.db, 'payments'), where('season', '==', season)), snap => {
+        s.payments = snap.docs.map(d => d.data().uid);
+        s.paymentsBlocked = false;
+      }, err => {
+        if (err?.code !== 'permission-denied') return false;
+        Object.assign(s, { payments: [], paymentsBlocked: true });
+        return true;
       }),
     ];
     return () => unsubs.forEach(u => u());
@@ -215,6 +230,19 @@ class FirebaseStore {
       if (points != null) await setDoc(ref, { uid, season, eventId, points, updated: serverTimestamp() });
       else await deleteDoc(ref);
     } catch (err) {
+      throw friendly(err);
+    }
+  }
+
+  // Commissioner only: "{uid}_{season}" exists while that player's buy-in is marked paid.
+  async setPaid(uid, season, paid) {
+    const { doc, setDoc, deleteDoc, serverTimestamp } = this.f;
+    const ref = doc(this.db, 'payments', `${uid}_${season}`);
+    try {
+      if (paid) await setDoc(ref, { uid, season, updated: serverTimestamp() });
+      else await deleteDoc(ref);
+    } catch (err) {
+      if (err?.code === 'permission-denied') throw new Error("The database refused that. Publish the latest firestore.rules (it adds payments) and try again.");
       throw friendly(err);
     }
   }
@@ -269,7 +297,7 @@ class DemoStore {
   constructor() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(this.key)) || {}; } catch { /* storage blocked */ }
-    this.data = { players: {}, picks: {}, tiebreakers: {}, session: null, ...saved };
+    this.data = { players: {}, picks: {}, tiebreakers: {}, payments: {}, session: null, ...saved };
   }
 
   save() {
@@ -326,6 +354,8 @@ class DemoStore {
       picks: Object.values(this.data.picks).filter(p => p.season === season),
       tiebreakers: Object.values(this.data.tiebreakers).filter(t => t.season === season),
       games: {},
+      payments: Object.values(this.data.payments).filter(p => p.season === season).map(p => p.uid),
+      paymentsBlocked: false,
       adminUid: this.data.session, // in demo mode whoever is signed in can use the Commish tools
       ready: true,
     });
@@ -345,6 +375,13 @@ class DemoStore {
     const id = `${uid}_${season}`;
     if (points != null) this.data.tiebreakers[id] = { uid, season, eventId, points };
     else delete this.data.tiebreakers[id];
+    this.save();
+  }
+
+  async setPaid(uid, season, paid) {
+    const id = `${uid}_${season}`;
+    if (paid) this.data.payments[id] = { uid, season };
+    else delete this.data.payments[id];
     this.save();
   }
 
@@ -379,7 +416,7 @@ class DemoStore {
   }
 
   reset() {
-    this.data = { players: {}, picks: {}, tiebreakers: {}, session: null };
+    this.data = { players: {}, picks: {}, tiebreakers: {}, payments: {}, session: null };
     this.setSession(null);
   }
 }

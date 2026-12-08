@@ -20,6 +20,8 @@ const state = {
   tiebreakers: [], // { uid, points } guesses at the national championship's total points
   games: {},
   adminUid: null,
+  payments: [], // uids whose buy-in the commissioner has marked paid
+  paymentsBlocked: false, // the database refused payments (rules not published yet)
   dbReady: false,
   dbError: null,
   pending: new Map(), // eventId -> { teamId, token } while a save is in flight
@@ -227,6 +229,7 @@ function render() {
   const owe = view === 'bowls' ? renderOwe() : '';
   setHTML($('#owe'), owe);
   document.body.classList.toggle('has-owe', !!owe);
+  maybePayReminder();
 }
 
 function renderHeader(view) {
@@ -689,7 +692,7 @@ function renderLeaderboard() {
           const played = r.correct + r.wrong;
           const pct = played ? (r.correct / played).toFixed(3).replace(/^0/, '') : '-';
           const isMe = state.user?.uid === r.uid;
-          return `<button class="srow ${isMe ? 'me' : ''} ${r.rank === 1 && finals ? 'lead' : ''} ${r.alive ? '' : 'out'}" data-action="player" data-uid="${esc(r.uid)}">
+          return `<button class="srow ${isMe ? 'me' : ''} ${r.rank === 1 && finals ? 'lead' : ''} ${r.alive ? '' : 'out'} ${owesBuyIn(r.uid) ? 'unpaid' : ''}" data-action="player" data-uid="${esc(r.uid)}" ${owesBuyIn(r.uid) ? 'title="Buy-in not paid yet"' : ''}>
             <span class="rk">${rankLabel(r, rows)}</span>
             <span class="nm"><span>${esc(r.name)}</span>${isMe ? '<i class="you">YOU</i>' : ''}${showTb && r.tb != null ? `<i class="tb" title="Tiebreaker: national championship total points">TB ${r.tb}</i>` : ''}${statusBadge(r, remaining)}</span>
             <span>${r.correct}-${r.wrong}</span><span class="dimc">${r.back || '-'}</span>
@@ -699,6 +702,7 @@ function renderLeaderboard() {
       </div>
       ${teaser}
       <p class="fine">Tap a player to see their picks. Picks stay hidden until kickoff. <strong>Out</strong> means no remaining results can put that player in first.</p>
+      ${rows.some(r => owesBuyIn(r.uid)) ? `<p class="fine">Greyed-out players haven't paid the buy-in yet.</p>` : ''}
       ${titleGame() ? `<p class="fine">Ties on points are broken by the closest guess at the national championship's total points${showTb ? ' (<strong>TB</strong>)' : ''}${tbTotal != null ? `. Final total: <strong>${tbTotal}</strong>` : ''}.</p>` : ''}
     </section>`;
 }
@@ -797,6 +801,8 @@ function renderCommish() {
   const tbd = state.events.length - withTeams.length;
   const counts = new Map();
   for (const p of state.picks) counts.set(p.uid, (counts.get(p.uid) || 0) + 1);
+  const trackPaid = !!venmoUser();
+  const paidCount = state.players.filter(p => hasPaid(p.uid)).length;
 
   return `
     <section class="panel">
@@ -808,11 +814,13 @@ function renderCommish() {
            <div><button class="btn primary" data-action="sync" ${need.length && !syncing ? '' : 'disabled'}><span>${syncing ? 'Syncing...' : 'Sync now'}</span></button></div>`}
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Players</h2><p>${plural(state.players.length, 'player')}</p></div>
+      <div class="panel-head"><h2>Players</h2><p>${plural(state.players.length, 'player')}${trackPaid ? ` · ${paidCount} paid · $${paidCount * (Number(CONFIG.venmo.amount) || 0)} in` : ''}</p></div>
+      ${trackPaid && state.paymentsBlocked ? `<p class="banner bad">The database isn't accepting payments yet. Publish the latest <code>firestore.rules</code> (README, step 4), then reload.</p>` : ''}
       <ul class="plist">
         ${state.players.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => `
           <li><span class="avatar sm">${esc(initials(p.name))}</span><span class="grow">${esc(p.name)}</span>
             <span class="muted">${plural(counts.get(p.uid) || 0, 'pick')}</span>
+            ${trackPaid ? `<label class="paid-check"><input type="checkbox" data-paid="${esc(p.uid)}" ${hasPaid(p.uid) ? 'checked' : ''} ${state.paymentsBlocked ? 'disabled' : ''}><span>Paid</span></label>` : ''}
             ${p.uid === state.user.uid ? '' : `<button class="btn ghost small ${state.confirmRemove === p.uid ? 'danger' : ''}" data-action="remove-player" data-uid="${esc(p.uid)}"><span>${state.confirmRemove === p.uid ? 'Confirm remove' : 'Remove'}</span></button>`}
           </li>`).join('')}
       </ul>
@@ -884,13 +892,52 @@ function renderMe() {
     </section>`;
 }
 
+/* ---------- Buy-in ---------- */
+
+const venmoUser = () => CONFIG.venmo?.username?.replace(/^@/, '') || '';
+function venmoUrl() {
+  const v = CONFIG.venmo;
+  return `https://venmo.com/?${new URLSearchParams({ txn: 'pay', recipients: venmoUser(), amount: String(v.amount), note: v.note })}`;
+}
+// Paid tracking runs only once the database has answered and accepts payments; until then no
+// one is greyed out or reminded.
+const paymentsOn = () => !!venmoUser() && state.dbReady && !state.paymentsBlocked;
+const hasPaid = uid => state.payments.includes(uid);
+const owesBuyIn = uid => paymentsOn() && !hasPaid(uid);
+
 function venmoCard() {
   const v = CONFIG.venmo;
-  const user = v?.username?.replace(/^@/, '');
+  const user = venmoUser();
   if (!user) return '';
-  const q = new URLSearchParams({ txn: 'pay', recipients: user, amount: String(v.amount), note: v.note });
-  return `<a class="teaser venmo" href="https://venmo.com/?${q}" target="_blank" rel="noopener">
+  if (paymentsOn() && hasPaid(state.user.uid)) {
+    return `<div class="teaser venmo paid"><div><b>Buy-in paid</b><small>Thanks! You're all set for the ${SEASON}-${String(SEASON + 1).slice(2)} bowls.</small></div><span>✓</span></div>`;
+  }
+  return `<a class="teaser venmo" href="${esc(venmoUrl())}" target="_blank" rel="noopener">
     <div><b>Pay your $${esc(String(v.amount))} buy-in</b><small>Venmo @${esc(user)} · note: ${esc(v.note)}</small></div><span>›</span></a>`;
+}
+
+// Pops up once per browser session for a signed-in player whose buy-in isn't marked paid.
+const PAY_KEY = 'bowlpool-pay-reminded';
+
+function maybePayReminder() {
+  const uid = state.user?.uid;
+  if (!uid || !owesBuyIn(uid) || !state.players.some(p => p.uid === uid)) return;
+  if (document.querySelector('dialog[open]')) return; // after the splash or name prompt closes
+  try {
+    if (sessionStorage.getItem(PAY_KEY) === String(SEASON)) return;
+    sessionStorage.setItem(PAY_KEY, String(SEASON));
+  } catch { /* storage blocked: remind anyway */ }
+  const v = CONFIG.venmo;
+  const dlg = $('#pay-dialog');
+  dlg.innerHTML = `
+    <div class="sheet-head"><div><h2>Buy-in due</h2><p class="muted">$${esc(String(v.amount))} · Venmo @${esc(venmoUser())}</p></div></div>
+    <p>Your $${esc(String(v.amount))} buy-in hasn't been marked paid yet. Send it on Venmo with the note <b>${esc(v.note)}</b> and the commissioner will check you off.</p>
+    <p class="fine">Until then you show greyed out in the standings.</p>
+    <div class="row end">
+      <button class="btn ghost" data-action="close-dialog"><span>Later</span></button>
+      <a class="btn primary" href="${esc(venmoUrl())}" target="_blank" rel="noopener" data-action="close-dialog"><span>Pay on Venmo</span></a>
+    </div>`;
+  dlg.showModal();
 }
 
 // Splash with the pool's rules. Opens once per season per browser; "How it works" reopens it.
@@ -898,7 +945,7 @@ const RULES_KEY = 'bowlpool-rules-seen';
 
 function renderRules() {
   const v = CONFIG.venmo;
-  const user = v?.username?.replace(/^@/, '');
+  const user = venmoUser();
   const rules = [
     ['Pick every bowl', 'Choose the winner of each bowl game, College Football Playoff and national championship included.'],
     ['1 point per win', 'Every correct pick is worth 1 point, and every game counts the same. Most points at the end wins.'],
@@ -908,9 +955,12 @@ function renderRules() {
   ];
   if (user) rules.push(['Buy-in', `$${v.amount} on Venmo to @${user}, note “${v.note}”. There's a button on the Me tab.`]);
   if (CONFIG.payouts) {
-    // Live estimate: assumes everyone who has joined pays the buy-in. 2nd + 3rd take $80 off the top.
-    const n = state.players.length, pot = n * (Number(v?.amount) || 0);
-    const est = user && pot > 80 ? ` With ${n} players so far, that's a $${pot} pot and $${pot - 80} to 1st.` : '';
+    // Live pot: players marked paid, or everyone who has joined until paid tracking is running.
+    // 2nd + 3rd take $80 off the top.
+    const tracked = paymentsOn();
+    const n = tracked ? state.players.filter(p => hasPaid(p.uid)).length : state.players.length;
+    const pot = n * (Number(v?.amount) || 0);
+    const est = user && pot > 80 ? ` With ${n} players ${tracked ? 'paid' : 'in'} so far, that's a $${pot} pot and $${pot - 80} to 1st.` : '';
     rules.push(['Payouts', CONFIG.payouts + est]);
   }
 
@@ -1379,7 +1429,17 @@ async function main() {
   registerServiceWorker();
   document.addEventListener('click', handleClick);
   // Notification type switches on the Me page.
-  document.addEventListener('change', e => {
+  document.addEventListener('change', async e => {
+    const paid = e.target.closest('input[data-paid]');
+    if (paid) {
+      paid.disabled = true;
+      try {
+        await store.setPaid(paid.dataset.paid, SEASON, paid.checked);
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+      return render();
+    }
     const input = e.target.closest('input[data-pref]');
     if (!input) return;
     const prefs = { ...loadPrefs(), [input.dataset.pref]: input.checked };
@@ -1401,6 +1461,8 @@ async function main() {
   $('#name-form').addEventListener('submit', submitName);
   // A standings name is required; Esc doesn't dismiss the prompt (Sign out does).
   $('#name-dialog').addEventListener('cancel', e => e.preventDefault());
+  // The buy-in reminder waits for the splash and the name prompt to close.
+  for (const id of ['#rules-dialog', '#name-dialog', '#auth-dialog']) $(id).addEventListener('close', () => maybePayReminder());
   $('#auth-form').addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
     if (b) setAuthMode(b.dataset.mode);
